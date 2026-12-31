@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="color-scheme" content="dark">
+<title>BTC Drift · Private test</title>
+<style>
+  :root{--bg:#07120e;--panel:#0e221a;--line:#234236;--ink:#f4f1e8;--dim:#9db3a8;--sun:#ffc928;--err:#ff7c6e}
+  *{box-sizing:border-box}
+  html,body{min-height:100%;margin:0}
+  body{background:radial-gradient(1100px 600px at 72% -10%,#1a3c2d 0%,transparent 62%),var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;display:grid;place-items:center;padding:28px}
+  main{width:min(100%,460px)}
+  .brand{display:flex;align-items:center;gap:10px;margin:0 0 28px;font:800 18px/1 "Arial Narrow",Impact,sans-serif;letter-spacing:.09em;text-transform:uppercase}
+  .brand b{color:var(--sun)}
+  .brand span{margin-left:auto;color:var(--dim);font:650 10px/1 system-ui;letter-spacing:.16em}
+  .card{background:linear-gradient(160deg,rgba(20,48,37,.96),rgba(11,28,22,.97));border:1px solid var(--line);border-radius:18px;padding:32px 30px 26px;box-shadow:0 28px 70px rgba(0,0,0,.42)}
+  .kicker{margin:0 0 10px;color:var(--sun);font-size:11px;font-weight:750;letter-spacing:.16em;text-transform:uppercase}
+  h1{font-size:clamp(27px,5vw,36px);line-height:1.08;letter-spacing:-.018em;margin:0 0 12px;font-weight:820}
+  p{margin:0 0 16px;color:var(--dim)}
+  label{display:block;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;margin:24px 0 8px}
+  .entry{display:flex;gap:8px}
+  input{min-width:0;flex:1;background:#071711;border:1px solid #2c5141;border-radius:10px;color:var(--ink);padding:13px 14px;font:600 15px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.015em;outline:none}
+  input:focus{border-color:var(--sun);box-shadow:0 0 0 3px rgba(255,201,40,.14)}
+  button{border:0;border-radius:10px;background:var(--sun);color:#10170f;font:800 15px/1 system-ui;padding:0 18px;cursor:pointer;white-space:nowrap}
+  button:hover{filter:brightness(1.07)}
+  button:disabled,input:disabled{opacity:.55;cursor:wait}
+  .progress{height:7px;border-radius:99px;background:#071711;overflow:hidden;margin:22px 0 10px;border:1px solid #183529}
+  .progress i{display:block;height:100%;width:0;background:var(--sun);transition:width .18s linear}
+  #state{min-height:24px;margin:0 0 8px;font-size:13px;color:var(--dim)}
+  #state.error{color:var(--err)}
+  .rule{height:1px;background:var(--line);margin:24px 0 18px}
+  .small{font-size:12px;line-height:1.55;color:#7e978b;margin:0}
+  .small strong{color:#b4c8bd;font-weight:650}
+</style>
+</head>
+<body>
+<main>
+  <div class="brand"><b>BTC</b>&nbsp;Drift <span>Private test</span></div>
+  <section class="card" aria-labelledby="title">
+    <p class="kicker">Invite only · Checkpoint 57</p>
+    <h1 id="title">Private test build</h1>
+    <p>Enter the access code you were given to unlock the latest build. The code and the link are for you alone — please don’t pass them on.</p>
+    <form id="unlockForm" novalidate>
+      <label for="code">Access code</label>
+      <div class="entry">
+        <input id="code" name="code" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="word-word-word-…" aria-describedby="state">
+        <button id="go" type="submit">Unlock</button>
+      </div>
+    </form>
+    <div class="progress" aria-hidden="true"><i id="bar"></i></div>
+    <p id="state" role="status" aria-live="polite">The build is encrypted until you enter the code.</p>
+    <div class="rule"></div>
+    <p class="small"><strong>Private preview.</strong> This is not the public release. The game runs on your device; progress is saved in this browser. Do not share screenshots or the link publicly.</p>
+  </section>
+</main>
+<script>
+(async () => {
+  'use strict';
+  const SALT = Uint8Array.from(atob('MWOmem30IeInftZdL5ktig=='), c => c.charCodeAt(0));
+  const IV = Uint8Array.from(atob('b54SVslyPiwYZIZvZo7Czg=='), c => c.charCodeAt(0));
+  const EXPECTED_SHA = '92836d056294b81e5daf218e8654ecd900b78c99cba978eae1ff06d791a0c45e';
+  const ITER = 310000;
+  const form = document.getElementById('unlockForm'), input = document.getElementById('code'), go = document.getElementById('go'), state = document.getElementById('state'), bar = document.getElementById('bar');
+  const setState = (t, err) => { state.textContent = t; state.className = err ? 'error' : ''; };
+  const b64ToBytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+  form.addEventListener('submit', async e => {
+    e.preventDefault();
+    const code = input.value.trim().toLowerCase().replace(/\s+/g, '-');
+    if (!code) { setState('Type the access code first.', true); input.focus(); return; }
+    input.disabled = true; go.disabled = true;
+    try {
+      setState('Downloading the private build…');
+      const res = await fetch('release.bin', {cache: 'no-store'});
+      if (!res.ok) throw new Error('The build could not be downloaded (HTTP ' + res.status + ').');
+      const total = Number(res.headers.get('content-length')) || 0, chunks = []; let got = 0;
+      if (res.body && res.body.getReader) {
+        const reader = res.body.getReader();
+        for (;;) {
+          const {value, done} = await reader.read(); if (done) break;
+          chunks.push(value); got += value.length;
+          if (total) bar.style.width = Math.min(100, got / total * 100).toFixed(1) + '%';
+        }
+      } else { const b = await res.arrayBuffer(); chunks.push(new Uint8Array(b)); got = b.byteLength; bar.style.width = '100%'; }
+      const buf = new Uint8Array(got); let at = 0; for (const c of chunks) { buf.set(c, at); at += c.length; }
+      setState('Checking the code and decrypting…');
+      const key = await crypto.subtle.deriveKey(
+        {name: 'PBKDF2', salt: SALT, iterations: ITER, hash: 'SHA-256'},
+        await crypto.subtle.importKey('raw', new TextEncoder().encode(code), 'PBKDF2', false, ['deriveKey']),
+        {name: 'AES-CBC', length: 256}, false, ['decrypt']);
+      let plain;
+      try { plain = await crypto.subtle.decrypt({name: 'AES-CBC', iv: IV}, key, buf); }
+      catch { setState('That code did not work. Check it and try again.', true); input.disabled = false; go.disabled = false; input.focus(); input.select(); bar.style.width = '0'; return; }
+      const digest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', plain))).map(x => x.toString(16).padStart(2, '0')).join('');
+      if (digest !== EXPECTED_SHA) { setState('The download was incomplete or damaged. Reload and try again.', true); input.disabled = false; go.disabled = false; bar.style.width = '0'; return; }
+      setState('Opening the build…'); bar.style.width = '100%';
+      const url = URL.createObjectURL(new Blob([plain], {type: 'text/html'}));
+      location.replace(url);
+    } catch (err) {
+      console.error(err);
+      setState(err && err.message ? err.message : 'Something went wrong. Reload the page and try again.', true);
+      input.disabled = false; go.disabled = false; bar.style.width = '0';
+    }
+  });
+})();
+</script>
+</body>
+</html>
